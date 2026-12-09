@@ -78,9 +78,10 @@ namespace SimplCommerce.Module.Core.Services
 
         public string PackTheme(string themeName)
         {
-            if (string.IsNullOrEmpty(themeName) || themeName == "." || themeName == ".." ||
-                themeName.IndexOf('/') >= 0 || themeName.IndexOf('\\') >= 0 ||
-                themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".."
+                || themeName.IndexOf('/') >= 0 || themeName.IndexOf('\\') >= 0
+                || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || !string.Equals(themeName, Path.GetFileName(themeName), StringComparison.Ordinal))
             {
                 throw new DirectoryNotFoundException("Invalid theme directory name.");
             }
@@ -97,8 +98,16 @@ namespace SimplCommerce.Module.Core.Services
                 throw new DirectoryNotFoundException("Linked theme directories cannot be downloaded.");
             }
 
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, themeName));
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || (Directory.Exists(webThemePath) && (File.GetAttributes(webThemePath) & FileAttributes.ReparsePoint) != 0))
+            {
+                throw new DirectoryNotFoundException("Invalid theme directory path.");
+            }
+
             var themeFolder = new DirectoryInfo(GetThemePath(themeRoot, themeName));
-            var themeFolderWWWroot = new DirectoryInfo(GetThemePath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"), themeName));
+            var themeFolderWWWroot = new DirectoryInfo(GetThemePath(webThemesRoot, themeName));
 
             var tempFolderName = Guid.NewGuid().ToString();
             var tempDir = Directory.CreateDirectory(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", tempFolderName));
