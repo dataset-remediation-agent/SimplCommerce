@@ -94,7 +94,17 @@ namespace SimplCommerce.Module.Core.Services
 
         public async Task Install(Stream stream, string themeName)
         {
-            var zipFilePath = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", $"{themeName}.zip");
+            var tempRoot = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps");
+            var normalizedTempRoot = Path.GetFullPath(tempRoot);
+            var zipFileName = $"{themeName}.zip";
+            var zipFilePath = Path.GetFullPath(Path.Combine(normalizedTempRoot, zipFileName));
+            var tempRootWithSeparator = normalizedTempRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+
+            if (!zipFilePath.StartsWith(tempRootWithSeparator, StringComparison.Ordinal))
+            {
+                throw new ApplicationException("Invalid theme name.");
+            }
+
             using (var output = new FileStream(zipFilePath, FileMode.Create))
             {
                 await stream.CopyToAsync(output);
