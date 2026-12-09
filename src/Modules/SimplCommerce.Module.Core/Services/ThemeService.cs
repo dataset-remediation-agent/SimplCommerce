@@ -114,23 +114,30 @@ namespace SimplCommerce.Module.Core.Services
 
         public void Delete(string themeName)
         {
+            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".."
+                || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || themeName != Path.GetFileName(themeName))
+            {
+                throw new ArgumentException("Invalid theme name.", nameof(themeName));
+            }
+
             var themeDirectoryName = Path.GetFileName(themeName);
-            if (string.IsNullOrEmpty(themeDirectoryName) || themeDirectoryName != themeName ||
-                themeDirectoryName == "." || themeDirectoryName == ".." ||
-                themeDirectoryName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            var contentThemesRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes")));
+            var contentThemePath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(contentThemesRoot, themeDirectoryName)));
+            if (!contentThemePath.StartsWith(contentThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
-                return;
+                throw new ArgumentException("Invalid theme name.", nameof(themeName));
             }
 
-            var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
-            var themePath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(themesRoot, themeDirectoryName)));
-            if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            var webThemesRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes")));
+            var webThemePath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(webThemesRoot, themeDirectoryName)));
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
-                return;
+                throw new ArgumentException("Invalid theme name.", nameof(themeName));
             }
 
-            Directory.Delete(themePath, true);
-            Directory.Delete(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName), true);
+            Directory.Delete(contentThemePath, true);
+            Directory.Delete(webThemePath, true);
         }
 
         private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs)
