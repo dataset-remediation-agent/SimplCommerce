@@ -124,9 +124,10 @@ namespace SimplCommerce.Module.Core.Services
         {
             var themeDirectoryName = Path.GetFileName(themeName);
             if (string.IsNullOrWhiteSpace(themeDirectoryName) || themeDirectoryName == "." || themeDirectoryName == ".."
+                || Path.IsPathRooted(themeName)
                 || !string.Equals(themeDirectoryName, themeName, StringComparison.Ordinal)
                 || themeDirectoryName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
-                || themeDirectoryName.Contains('\\') || themeDirectoryName.Contains(':')
+                || themeDirectoryName.Contains('/') || themeDirectoryName.Contains('\\') || themeDirectoryName.Contains(':')
                 || (Path.DirectorySeparatorChar == '\\' && (themeDirectoryName.EndsWith('.') || themeDirectoryName.EndsWith(' '))))
             {
                 throw new ArgumentException("The theme name must be a single directory name.", nameof(themeName));
@@ -139,10 +140,17 @@ namespace SimplCommerce.Module.Core.Services
                 throw new ArgumentException("The theme directory must be inside the Themes directory.", nameof(themeName));
             }
 
-            var themeFolderPath = GetThemeDirectoryPath(themesRoot, themeName);
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, themeDirectoryName));
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("The theme directory must be inside the web themes directory.", nameof(themeName));
+            }
+
+            var themeFolderPath = GetThemeDirectoryPath(themesRoot, themeDirectoryName);
             var tempRoot = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps");
-            var extractPath = GetThemePath(tempRoot, themeName);
-            var zipFilePath = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", $"{Guid.NewGuid():N}.zip");
+            var extractPath = GetThemePath(tempRoot, themeDirectoryName);
+            var zipFilePath = Path.Combine(tempRoot, $"{Guid.NewGuid():N}.zip");
             using (var output = new FileStream(zipFilePath, FileMode.CreateNew))
             {
                 await stream.CopyToAsync(output);
@@ -151,9 +159,9 @@ namespace SimplCommerce.Module.Core.Services
             ZipFile.ExtractToDirectory(zipFilePath, extractPath);
 
             var themeFolder = new DirectoryInfo(themeFolderPath);
-            var themeFolderWWWroot = GetThemePath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"), themeName);
-            DirectoryCopy(GetThemePath(Path.Combine(extractPath, "Themes"), themeName), themeFolder.FullName, true);
-            DirectoryCopy(GetThemePath(Path.Combine(extractPath, "wwwroot", "themes"), themeName), themeFolderWWWroot, true);
+            var themeFolderWWWroot = new DirectoryInfo(webThemePath);
+            DirectoryCopy(GetThemePath(Path.Combine(extractPath, "Themes"), themeDirectoryName), themeFolder.FullName, true);
+            DirectoryCopy(GetThemePath(Path.Combine(extractPath, "wwwroot", "themes"), themeDirectoryName), themeFolderWWWroot.FullName, true);
 
             Directory.Delete(extractPath, true);
             File.Delete(zipFilePath);
