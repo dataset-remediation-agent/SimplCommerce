@@ -1,0 +1,23 @@
+name: Build
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: mcr.microsoft.com/dotnet/sdk:5.0
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the solution (Release)
+        shell: bash
+        run: |
+          dotnet restore SimplCommerce.sln
+          dotnet build SimplCommerce.sln --no-restore -c Release -v q
