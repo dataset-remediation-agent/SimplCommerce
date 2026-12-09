@@ -114,7 +114,22 @@ namespace SimplCommerce.Module.Core.Services
 
         public void Delete(string themeName)
         {
-            Directory.Delete(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes", themeName), true);
+            var themeDirectoryName = Path.GetFileName(themeName);
+            if (string.IsNullOrEmpty(themeDirectoryName) || themeDirectoryName != themeName ||
+                themeDirectoryName == "." || themeDirectoryName == ".." ||
+                themeDirectoryName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                return;
+            }
+
+            var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
+            var themePath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(themesRoot, themeDirectoryName)));
+            if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            Directory.Delete(themePath, true);
             Directory.Delete(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName), true);
         }
 
