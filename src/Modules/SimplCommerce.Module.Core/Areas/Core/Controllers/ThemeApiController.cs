@@ -107,6 +107,10 @@ namespace SimplCommerce.Module.Core.Areas.Core.Controllers
         public IActionResult Download(string themeName)
         {
             var filePath = _themeService.PackTheme(themeName);
+            if (filePath == null)
+            {
+                return BadRequest("Invalid theme name.");
+            }
             var fileStream = new FileStream(filePath, FileMode.Open);
             return File(fileStream, "application/octet-stream", $"{themeName}.zip");
         }

@@ -80,9 +80,20 @@ namespace SimplCommerce.Module.Core.Services
         {
             if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".."
                 || themeName.Contains('/') || themeName.Contains('\\') || themeName.Contains(':')
-                || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || Path.IsPathRooted(themeName))
             {
-                throw new DirectoryNotFoundException("Invalid theme directory name.");
+                return null;
+            }
+
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, themeName));
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                return null;
+            }
+            if (Directory.Exists(webThemePath) && (File.GetAttributes(webThemePath) & FileAttributes.ReparsePoint) != 0)
+            {
+                return null;
             }
 
             ResolveThemeDirectory(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"), themeName);
@@ -93,7 +104,7 @@ namespace SimplCommerce.Module.Core.Services
             if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
                 || (File.GetAttributes(themePath) & FileAttributes.ReparsePoint) != 0)
             {
-                throw new DirectoryNotFoundException("Invalid theme directory.");
+                return null;
             }
 
             var themeFolder = new DirectoryInfo(themePath);
