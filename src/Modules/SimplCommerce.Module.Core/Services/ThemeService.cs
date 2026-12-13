@@ -156,6 +156,13 @@ namespace SimplCommerce.Module.Core.Services
                 // The Themes directory may not exist yet.
             }
 
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, themeDirectoryName));
+            if (!webThemePath.StartsWith(Path.TrimEndingDirectorySeparator(webThemesRoot) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("The theme directory must be inside the web themes directory.", nameof(themeName));
+            }
+
             var destinationPath = GetThemeDestination(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"), themeName);
             var extractPath = ResolveThemeDirectory(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"), themeName);
             var zipFilePath = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", $"{Guid.NewGuid():N}.zip");
