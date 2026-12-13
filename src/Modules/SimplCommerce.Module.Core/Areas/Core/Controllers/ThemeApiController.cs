@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -79,7 +80,14 @@ namespace SimplCommerce.Module.Core.Areas.Core.Controllers
         [HttpDelete("{themeName}")]
         public IActionResult Delete(string themeName)
         {
-            _themeService.Delete(themeName);
+            try
+            {
+                _themeService.Delete(themeName);
+            }
+            catch (ArgumentException ex) when (ex.ParamName == nameof(themeName))
+            {
+                return BadRequest("Invalid theme name.");
+            }
             return NoContent();
         }
 
