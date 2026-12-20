@@ -78,12 +78,7 @@ namespace SimplCommerce.Module.Core.Services
 
         public string PackTheme(string themeName)
         {
-            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
-                Path.IsPathRooted(themeName) || themeName != Path.GetFileName(themeName) ||
-                themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            {
-                throw new DirectoryNotFoundException("Invalid theme directory name.");
-            }
+            ValidateThemeName(themeName);
 
             var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
             var themePath = Path.GetFullPath(Path.Combine(themesRoot, themeName));
@@ -101,8 +96,10 @@ namespace SimplCommerce.Module.Core.Services
 
             var tempFolderName = Guid.NewGuid().ToString();
             var tempDir = Directory.CreateDirectory(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", tempFolderName));
-            DirectoryCopy(themeFolder.FullName, Path.Combine(tempDir.FullName, "Themes", themeName), true);
-            DirectoryCopy(themeFolderWWWroot.FullName, Path.Combine(tempDir.FullName, "wwwroot", "themes", themeName), true);
+            var themeDestinationRoot = Path.Combine(tempDir.FullName, "Themes");
+            var webDestinationRoot = Path.Combine(tempDir.FullName, "wwwroot", "themes");
+            DirectoryCopy(themeFolder.FullName, Path.Combine(themeDestinationRoot, themeName), true, themeDestinationRoot);
+            DirectoryCopy(themeFolderWWWroot.FullName, Path.Combine(webDestinationRoot, themeName), true, webDestinationRoot);
 
             var destinationArchiveFileName = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", $"{tempFolderName}.zip");
             ZipFile.CreateFromDirectory(tempDir.FullName, destinationArchiveFileName);
@@ -112,13 +109,9 @@ namespace SimplCommerce.Module.Core.Services
 
         public async Task Install(Stream stream, string themeName)
         {
+            ValidateThemeName(themeName);
             var themeDirectoryName = Path.GetFileName(themeName);
-            if (string.IsNullOrWhiteSpace(themeDirectoryName) || themeDirectoryName == "." || themeDirectoryName == ".." ||
-                Path.IsPathRooted(themeName) ||
-                themeDirectoryName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                !string.Equals(themeDirectoryName, themeName, StringComparison.Ordinal) ||
-                themeDirectoryName.Contains('\\') || themeDirectoryName.Contains(':') ||
-                themeDirectoryName.EndsWith('.') || themeDirectoryName.EndsWith(' '))
+            if (themeDirectoryName.Contains('\\') || themeDirectoryName.Contains(':'))
             {
                 throw new ArgumentException("A theme name must be a single directory name.", nameof(themeName));
             }
@@ -146,8 +139,10 @@ namespace SimplCommerce.Module.Core.Services
 
             var themeFolder = new DirectoryInfo(themePath);
             var themeFolderWWWroot = new DirectoryInfo(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName));
-            DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), themeFolder.FullName, true);
-            DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), themeFolderWWWroot.FullName, true);
+            var themeDestinationRoot = Path.Combine(GlobalConfiguration.ContentRootPath, "Themes");
+            var webDestinationRoot = Path.Combine(GlobalConfiguration.WebRootPath, "themes");
+            DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), themeFolder.FullName, true, themeDestinationRoot);
+            DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), themeFolderWWWroot.FullName, true, webDestinationRoot);
 
             Directory.Delete(extractPath, true);
             File.Delete(zipFilePath);
@@ -194,12 +189,31 @@ namespace SimplCommerce.Module.Core.Services
             Directory.Delete(webThemePath, true);
         }
 
-        private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs)
+        private static void ValidateThemeName(string themeName)
+        {
+            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".."
+                || Path.IsPathRooted(themeName) || Path.GetFileName(themeName) != themeName
+                || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || themeName.TrimEnd(' ', '.') != themeName)
+            {
+                throw new ArgumentException("A theme name must be a single directory name.", nameof(themeName));
+            }
+        }
+
+        private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs, string destinationRoot)
         {
             DirectoryInfo sourceDirectory = new DirectoryInfo(sourceDirName);
             if (!sourceDirectory.Exists)
             {
                 throw new DirectoryNotFoundException("Source directory does not exist or could not be found: " + sourceDirName);
+            }
+
+            var root = Path.GetFullPath(destinationRoot).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                + Path.DirectorySeparatorChar;
+            destDirName = Path.GetFullPath(destDirName);
+            if (!destDirName.StartsWith(root, StringComparison.Ordinal) || destDirName.Length == root.Length)
+            {
+                throw new IOException("The theme copy destination must be inside its designated directory.");
             }
 
             if (!Directory.Exists(destDirName))
@@ -220,7 +234,7 @@ namespace SimplCommerce.Module.Core.Services
                 foreach (DirectoryInfo subdir in sourceSubDirectories)
                 {
                     string temppath = Path.Combine(destDirName, subdir.Name);
-                    DirectoryCopy(subdir.FullName, temppath, copySubDirs);
+                    DirectoryCopy(subdir.FullName, temppath, copySubDirs, destinationRoot);
                 }
             }
         }
