@@ -78,7 +78,25 @@ namespace SimplCommerce.Module.Core.Services
 
         public string PackTheme(string themeName)
         {
-            var themeFolder = new DirectoryInfo(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes", themeName));
+            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
+                Path.IsPathRooted(themeName) || themeName != Path.GetFileName(themeName) ||
+                themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                throw new DirectoryNotFoundException("Invalid theme directory name.");
+            }
+
+            var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
+            var themePath = Path.GetFullPath(Path.Combine(themesRoot, themeName));
+            if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new DirectoryNotFoundException("Invalid theme directory path.");
+            }
+
+            var themeFolder = new DirectoryInfo(themePath);
+            if (themeFolder.Exists && (themeFolder.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new DirectoryNotFoundException("Linked theme directories cannot be downloaded.");
+            }
             var themeFolderWWWroot = new DirectoryInfo(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName));
 
             var tempFolderName = Guid.NewGuid().ToString();
