@@ -112,15 +112,26 @@ namespace SimplCommerce.Module.Core.Services
 
         public async Task Install(Stream stream, string themeName)
         {
-            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
-                themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                !string.Equals(themeName, Path.GetFileName(themeName), StringComparison.Ordinal))
+            var themeDirectoryName = Path.GetFileName(themeName);
+            if (string.IsNullOrWhiteSpace(themeDirectoryName) || themeDirectoryName == "." || themeDirectoryName == ".." ||
+                Path.IsPathRooted(themeName) ||
+                themeDirectoryName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                !string.Equals(themeDirectoryName, themeName, StringComparison.Ordinal) ||
+                themeDirectoryName.Contains('\\') || themeDirectoryName.Contains(':') ||
+                themeDirectoryName.EndsWith('.') || themeDirectoryName.EndsWith(' '))
             {
-                throw new ArgumentException("Invalid theme name.", nameof(themeName));
+                throw new ArgumentException("A theme name must be a single directory name.", nameof(themeName));
+            }
+
+            var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
+            var themePath = Path.GetFullPath(Path.Combine(themesRoot, themeDirectoryName));
+            if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("The theme directory must be inside the Themes folder.", nameof(themeName));
             }
 
             var tempRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"));
-            var zipFilePath = Path.GetFullPath(Path.Combine(tempRoot, $"{themeName}.zip"));
+            var zipFilePath = Path.GetFullPath(Path.Combine(tempRoot, $"{themeDirectoryName}.zip"));
             if (!zipFilePath.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
                 throw new ArgumentException("Invalid theme archive path.", nameof(themeName));
@@ -133,7 +144,7 @@ namespace SimplCommerce.Module.Core.Services
             var extractPath = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", themeName);
             ZipFile.ExtractToDirectory(zipFilePath, extractPath);
 
-            var themeFolder = new DirectoryInfo(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes", themeName));
+            var themeFolder = new DirectoryInfo(themePath);
             var themeFolderWWWroot = new DirectoryInfo(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName));
             DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), themeFolder.FullName, true);
             DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), themeFolderWWWroot.FullName, true);
