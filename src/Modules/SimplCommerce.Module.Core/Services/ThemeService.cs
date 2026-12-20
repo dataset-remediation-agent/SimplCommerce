@@ -85,7 +85,18 @@ namespace SimplCommerce.Module.Core.Services
             {
                 return null;
             }
-            var themeFolderWWWroot = new DirectoryInfo(GetThemeDirectoryPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"), themeName));
+
+            var webThemesRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes")));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, themeName));
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid theme path.", nameof(themeName));
+            }
+            var themeFolderWWWroot = new DirectoryInfo(webThemePath);
+            if (themeFolderWWWroot.Exists && (themeFolderWWWroot.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new ArgumentException("Invalid theme path.", nameof(themeName));
+            }
 
             var tempFolderName = Guid.NewGuid().ToString();
             var tempDir = Directory.CreateDirectory(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", tempFolderName));
