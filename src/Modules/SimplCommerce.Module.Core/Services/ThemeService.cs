@@ -133,6 +133,13 @@ namespace SimplCommerce.Module.Core.Services
                 throw new ArgumentException("The theme directory must be inside the Themes folder.", nameof(themeName));
             }
 
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, themeDirectoryName));
+            if (!webThemePath.StartsWith(webThemesRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid theme destination.", nameof(themeName));
+            }
+
             var tempRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"));
             var zipFilePath = Path.GetFullPath(Path.Combine(tempRoot, $"{themeDirectoryName}.zip"));
             if (!zipFilePath.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
@@ -148,13 +155,18 @@ namespace SimplCommerce.Module.Core.Services
             ZipFile.ExtractToDirectory(zipFilePath, extractPath);
 
             var themeFolder = new DirectoryInfo(themePath);
-            var themeFolderWWWroot = new DirectoryInfo(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName));
-            var themeDestinationRoot = Path.Combine(GlobalConfiguration.ContentRootPath, "Themes");
-            var webDestinationRoot = Path.Combine(GlobalConfiguration.WebRootPath, "themes");
+            var themeFolderWWWroot = new DirectoryInfo(webThemePath);
+            var destinationAttributes = themeFolderWWWroot.Attributes;
+            if (destinationAttributes != (FileAttributes)(-1) && (destinationAttributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("The theme destination must not be a symbolic link or junction.");
+            }
+            var themeDestinationRoot = themesRoot;
+            var webDestinationRoot = webThemesRoot;
             var themeRoot = Path.Combine(extractPath, "Themes");
             var webThemeRoot = Path.Combine(extractPath, "wwwroot", "themes");
-            DirectoryCopy(Path.Combine(themeRoot, themeName), themeFolder.FullName, true, themeRoot, themeDestinationRoot);
-            DirectoryCopy(Path.Combine(webThemeRoot, themeName), themeFolderWWWroot.FullName, true, webThemeRoot, webDestinationRoot);
+            DirectoryCopy(Path.Combine(themeRoot, themeDirectoryName), themeFolder.FullName, true, themeRoot, themeDestinationRoot);
+            DirectoryCopy(Path.Combine(webThemeRoot, themeDirectoryName), themeFolderWWWroot.FullName, true, webThemeRoot, webDestinationRoot);
 
             Directory.Delete(extractPath, true);
             File.Delete(zipFilePath);
