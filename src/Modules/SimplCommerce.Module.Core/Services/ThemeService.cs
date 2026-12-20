@@ -94,8 +94,9 @@ namespace SimplCommerce.Module.Core.Services
 
         public async Task Install(Stream stream, string themeName)
         {
-            var zipFilePath = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", $"{themeName}.zip");
-            using (var output = new FileStream(zipFilePath, FileMode.Create))
+            var tempRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"));
+            var zipFilePath = Path.Combine(tempRoot, $"{Guid.NewGuid():N}.zip");
+            using (var output = new FileStream(zipFilePath, FileMode.CreateNew))
             {
                 await stream.CopyToAsync(output);
             }
