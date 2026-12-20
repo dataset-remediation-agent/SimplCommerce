@@ -79,12 +79,32 @@ namespace SimplCommerce.Module.Core.Services
         public string PackTheme(string themeName)
         {
             ValidateThemeName(themeName);
+            var themeDirectoryName = Path.GetFileName(themeName);
+            if (string.IsNullOrWhiteSpace(themeDirectoryName) || themeDirectoryName == "." || themeDirectoryName == ".."
+                || !string.Equals(themeDirectoryName, themeName, StringComparison.Ordinal)
+                || themeDirectoryName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                throw new DirectoryNotFoundException("Invalid theme directory name.");
+            }
+
             var themeFolder = new DirectoryInfo(GetThemePath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"), themeName));
             if ((File.GetAttributes(themeFolder.FullName) & FileAttributes.ReparsePoint) != 0)
             {
                 throw new DirectoryNotFoundException("Invalid theme directory.");
             }
-            var themeFolderWWWroot = new DirectoryInfo(GetThemePath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"), themeName));
+
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, themeDirectoryName));
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new DirectoryNotFoundException("Invalid theme directory path.");
+            }
+
+            var themeFolderWWWroot = new DirectoryInfo(webThemePath);
+            if (themeFolderWWWroot.Exists && (themeFolderWWWroot.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new DirectoryNotFoundException("Linked theme directories cannot be downloaded.");
+            }
 
             var tempFolderName = Guid.NewGuid().ToString();
             var tempDir = Directory.CreateDirectory(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", tempFolderName));
