@@ -78,13 +78,7 @@ namespace SimplCommerce.Module.Core.Services
 
         public string PackTheme(string themeName)
         {
-            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
-                Path.IsPathRooted(themeName) || themeName != Path.GetFileName(themeName) ||
-                themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
-            {
-                return null;
-            }
-
+            themeName = ValidateThemeName(themeName);
             var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
             var themePath = Path.GetFullPath(Path.Combine(themesRoot, themeName));
             if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
@@ -112,14 +106,7 @@ namespace SimplCommerce.Module.Core.Services
 
         public async Task Install(Stream stream, string themeName)
         {
-            // The same directory name is used for staging and for the installed theme.
-            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
-                !string.Equals(themeName, Path.GetFileName(themeName), StringComparison.Ordinal) ||
-                themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                themeName.Contains('\\') || themeName.Contains(':'))
-            {
-                throw new ArgumentException("The theme name must be a single directory name.", nameof(themeName));
-            }
+            themeName = ValidateThemeName(themeName);
             var tempRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"));
             var zipFilePath = Path.Combine(tempRoot, $"{Guid.NewGuid():N}.zip");
             using (var output = new FileStream(zipFilePath, FileMode.CreateNew))
@@ -174,6 +161,25 @@ namespace SimplCommerce.Module.Core.Services
             Directory.Delete(webThemePath, true);
         }
 
+        private static string ValidateThemeName(string themeName)
+        {
+            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".."
+                || Path.IsPathRooted(themeName) || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || themeName.IndexOfAny(new[] { '/', '\\', ':' }) >= 0
+                || themeName.EndsWith(".", StringComparison.Ordinal) || themeName.EndsWith(" ", StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Expected a single theme directory name.", nameof(themeName));
+            }
+
+            var root = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
+            var fullPath = Path.GetFullPath(Path.Combine(root, themeName));
+            if (!fullPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Expected a theme directory beneath the themes root.", nameof(themeName));
+            }
+
+            return Path.GetFileName(fullPath);
+        }
         private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs)
         {
             DirectoryInfo sourceDirectory = new DirectoryInfo(sourceDirName);
