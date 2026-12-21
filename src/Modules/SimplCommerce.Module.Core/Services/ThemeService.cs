@@ -113,9 +113,10 @@ namespace SimplCommerce.Module.Core.Services
         public async Task Install(Stream stream, string themeName)
         {
             if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
-                themeName != Path.GetFileName(themeName) || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+                themeName != Path.GetFileName(themeName) || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                themeName.IndexOf('\\') >= 0 || themeName.IndexOf(':') >= 0)
             {
-                throw new ArgumentException("The theme name must be a single file name.", nameof(themeName));
+                throw new ArgumentException("Invalid theme name.", nameof(themeName));
             }
 
             var tempRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"));
@@ -124,7 +125,8 @@ namespace SimplCommerce.Module.Core.Services
             {
                 throw new ArgumentException("The theme archive must be inside the temporary directory.", nameof(themeName));
             }
-            using (var output = new FileStream(zipFilePath, FileMode.Create))
+
+            using (var output = new FileStream(zipFilePath, FileMode.CreateNew))
             {
                 await stream.CopyToAsync(output);
             }
