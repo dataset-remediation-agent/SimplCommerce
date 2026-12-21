@@ -125,22 +125,38 @@ namespace SimplCommerce.Module.Core.Services
 
         public void Delete(string themeName)
         {
-            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
-                themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                !string.Equals(themeName, Path.GetFileName(themeName), StringComparison.Ordinal))
+            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".."
+                || Path.IsPathRooted(themeName) || Path.GetFileName(themeName) != themeName
+                || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || (Path.DirectorySeparatorChar == '\\' && themeName.TrimEnd(' ', '.') != themeName))
             {
-                return;
+                throw new ArgumentException("Invalid theme directory name.", nameof(themeName));
             }
 
             var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
             var themePath = Path.GetFullPath(Path.Combine(themesRoot, themeName));
             if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
-                return;
+                throw new ArgumentException("Invalid theme directory name.", nameof(themeName));
+            }
+
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, themeName));
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid theme directory name.", nameof(themeName));
+            }
+
+            var webThemesDirectory = new DirectoryInfo(webThemesRoot);
+            var webThemeDirectory = new DirectoryInfo(webThemePath);
+            if ((webThemesDirectory.Exists && (webThemesDirectory.Attributes & FileAttributes.ReparsePoint) != 0)
+                || (webThemeDirectory.Exists && (webThemeDirectory.Attributes & FileAttributes.ReparsePoint) != 0))
+            {
+                throw new IOException("Cannot delete a theme through a linked directory.");
             }
 
             Directory.Delete(themePath, true);
-            Directory.Delete(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName), true);
+            Directory.Delete(webThemePath, true);
         }
 
         private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs)
