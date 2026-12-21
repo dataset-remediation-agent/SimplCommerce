@@ -93,12 +93,23 @@ namespace SimplCommerce.Module.Core.Services
                 throw new DirectoryNotFoundException("Invalid theme directory name.");
             }
 
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, themeName));
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new DirectoryNotFoundException("Invalid theme directory path.");
+            }
+
             var themeFolder = new DirectoryInfo(themePath);
             if (themeFolder.Exists && (themeFolder.Attributes & FileAttributes.ReparsePoint) != 0)
             {
                 throw new DirectoryNotFoundException("Invalid theme directory.");
             }
-            var themeFolderWWWroot = new DirectoryInfo(ResolveThemePath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"), themeName));
+            var themeFolderWWWroot = new DirectoryInfo(webThemePath);
+            if (themeFolderWWWroot.Exists && (themeFolderWWWroot.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new DirectoryNotFoundException("The theme directory must not be a symbolic link or junction.");
+            }
 
             var tempFolderName = Guid.NewGuid().ToString();
             var tempDir = Directory.CreateDirectory(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", tempFolderName));
