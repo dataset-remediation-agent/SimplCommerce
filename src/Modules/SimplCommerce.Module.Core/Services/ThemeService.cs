@@ -136,6 +136,12 @@ namespace SimplCommerce.Module.Core.Services
 
             var themeFolderPath = GetThemePath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"), themeName);
             var themeFolderWWWrootPath = GetThemePath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"), themeName);
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = themeFolderWWWrootPath;
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid theme destination.", nameof(themeName));
+            }
             var tempRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"));
             var zipFilePath = Path.GetFullPath(Path.Combine(tempRoot, $"{themeName}.zip"));
             if (!zipFilePath.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
@@ -164,7 +170,12 @@ namespace SimplCommerce.Module.Core.Services
             {
                 throw new IOException("The theme destination must not be a symbolic link or junction.");
             }
-            var themeFolderWWWroot = new DirectoryInfo(themeFolderWWWrootPath);
+            var themeFolderWWWroot = new DirectoryInfo(webThemePath);
+            var attributes = themeFolderWWWroot.Attributes;
+            if (attributes != (FileAttributes)(-1) && (attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("The theme destination cannot be a symbolic link or junction.");
+            }
             DirectoryCopy(ResolveThemePath(Path.Combine(extractPath, "Themes"), themeName), themeFolder.FullName, true);
             DirectoryCopy(ResolveThemePath(Path.Combine(extractPath, "wwwroot", "themes"), themeName), themeFolderWWWroot.FullName, true);
 
