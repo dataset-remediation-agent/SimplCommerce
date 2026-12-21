@@ -112,9 +112,11 @@ namespace SimplCommerce.Module.Core.Services
 
         public async Task Install(Stream stream, string themeName)
         {
-            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
-                themeName != Path.GetFileName(themeName) || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
-                themeName.IndexOf('\\') >= 0 || themeName.IndexOf(':') >= 0)
+            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".."
+                || Path.IsPathRooted(themeName) || themeName != Path.GetFileName(themeName)
+                || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+                || themeName.IndexOf('\\') >= 0 || themeName.IndexOf(':') >= 0
+                || themeName.EndsWith(".", StringComparison.Ordinal) || themeName.EndsWith(" ", StringComparison.Ordinal))
             {
                 throw new ArgumentException("Invalid theme name.", nameof(themeName));
             }
@@ -134,7 +136,19 @@ namespace SimplCommerce.Module.Core.Services
             var extractPath = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", themeName);
             ZipFile.ExtractToDirectory(zipFilePath, extractPath);
 
-            var themeFolder = new DirectoryInfo(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes", themeName));
+            var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
+            var themePath = Path.GetFullPath(Path.Combine(themesRoot, themeName));
+            if (!themePath.StartsWith(Path.TrimEndingDirectorySeparator(themesRoot) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid theme destination.", nameof(themeName));
+            }
+
+            var themeFolder = new DirectoryInfo(themePath);
+            var themeFolderAttributes = themeFolder.Attributes;
+            if (themeFolderAttributes != (FileAttributes)(-1) && (themeFolderAttributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("The theme destination must not be a symbolic link or junction.");
+            }
             var themeFolderWWWroot = new DirectoryInfo(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName));
             DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), themeFolder.FullName, true);
             DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), themeFolderWWWroot.FullName, true);
