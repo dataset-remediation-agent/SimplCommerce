@@ -120,12 +120,12 @@ namespace SimplCommerce.Module.Core.Services
             }
 
             var tempRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"));
-            var zipFilePath = Path.GetFullPath(Path.Combine(tempRoot, $"{themeName}.zip"));
+            var zipFilePath = Path.GetFullPath(Path.Combine(tempRoot, $"{Guid.NewGuid():N}.zip"));
             if (!zipFilePath.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
                 throw new ArgumentException("The theme archive must be inside the temporary directory.", nameof(themeName));
             }
-            using (var output = new FileStream(zipFilePath, FileMode.Create))
+            using (var output = new FileStream(zipFilePath, FileMode.CreateNew))
             {
                 await stream.CopyToAsync(output);
             }
