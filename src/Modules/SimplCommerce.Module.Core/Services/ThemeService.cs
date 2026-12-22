@@ -78,6 +78,7 @@ namespace SimplCommerce.Module.Core.Services
 
         public string PackTheme(string themeName)
         {
+            ValidateThemeName(themeName);
             if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
                 themeName != Path.GetFileName(themeName) || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                 (Path.DirectorySeparatorChar == '\\' && themeName != themeName.TrimEnd(' ', '.')))
@@ -86,7 +87,7 @@ namespace SimplCommerce.Module.Core.Services
             }
 
             var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
-            var themePath = Path.GetFullPath(Path.Combine(themesRoot, themeName));
+            var themePath = GetThemeDestination(themesRoot, themeName);
             if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
                 return null;
@@ -101,7 +102,7 @@ namespace SimplCommerce.Module.Core.Services
 
             var tempFolderName = Guid.NewGuid().ToString();
             var tempDir = Directory.CreateDirectory(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", tempFolderName));
-            DirectoryCopy(themeFolder.FullName, Path.Combine(tempDir.FullName, "Themes", themeName), true);
+            DirectoryCopy(themeFolder.FullName, GetThemeDestination(Path.Combine(tempDir.FullName, "Themes"), themeName), true);
             DirectoryCopy(themeFolderWWWroot.FullName, Path.Combine(tempDir.FullName, "wwwroot", "themes", themeName), true);
 
             var destinationArchiveFileName = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", $"{tempFolderName}.zip");
@@ -112,6 +113,7 @@ namespace SimplCommerce.Module.Core.Services
 
         public async Task Install(Stream stream, string themeName)
         {
+            ValidateThemeName(themeName);
             if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
                 !string.Equals(themeName, Path.GetFileName(themeName), StringComparison.Ordinal) ||
                 themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
@@ -122,6 +124,7 @@ namespace SimplCommerce.Module.Core.Services
             }
 
             var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
+            var themeDestination = GetThemeDestination(themesRoot, themeName);
             var themePath = Path.GetFullPath(Path.Combine(themesRoot, themeName));
             if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
@@ -149,7 +152,7 @@ namespace SimplCommerce.Module.Core.Services
                 throw new IOException("The theme destination cannot be a symbolic link or junction.");
             }
             var themeFolderWWWroot = new DirectoryInfo(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName));
-            DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), themeFolder.FullName, true);
+            DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), themeDestination, true);
             DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), themeFolderWWWroot.FullName, true);
 
             Directory.Delete(extractPath, true);
@@ -187,12 +190,40 @@ namespace SimplCommerce.Module.Core.Services
             Directory.Delete(wwwrootThemePath, true);
         }
 
+        private static void ValidateThemeName(string themeName)
+        {
+            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
+                themeName != Path.GetFileName(themeName) || themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                themeName.EndsWith(".", StringComparison.Ordinal) || themeName.EndsWith(" ", StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid theme name.", nameof(themeName));
+            }
+        }
+
+        private static string GetThemeDestination(string rootDirectory, string themeName)
+        {
+            var root = Path.GetFullPath(rootDirectory).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            var destination = Path.GetFullPath(Path.Combine(root, themeName));
+            if (!destination.StartsWith(root, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid theme destination.", nameof(themeName));
+            }
+
+            return destination;
+        }
         private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs)
         {
             DirectoryInfo sourceDirectory = new DirectoryInfo(sourceDirName);
             if (!sourceDirectory.Exists)
             {
                 throw new DirectoryNotFoundException("Source directory does not exist or could not be found: " + sourceDirName);
+            }
+
+            destDirName = Path.GetFullPath(destDirName);
+            var destination = new DirectoryInfo(destDirName);
+            if ((destination.Attributes & FileAttributes.ReparsePoint) != 0 && destination.Attributes != (FileAttributes)(-1))
+            {
+                throw new IOException("Theme copy destinations cannot be symbolic links or junctions.");
             }
 
             if (!Directory.Exists(destDirName))
