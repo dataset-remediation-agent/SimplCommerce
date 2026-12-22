@@ -117,9 +117,10 @@ namespace SimplCommerce.Module.Core.Services
 
         public async Task Install(Stream stream, string themeName)
         {
+            // Validate before the theme name is used for any installation path.
             ValidateThemeName(themeName);
             if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
-                !string.Equals(themeName, Path.GetFileName(themeName), StringComparison.Ordinal) ||
+                Path.IsPathRooted(themeName) || !string.Equals(themeName, Path.GetFileName(themeName), StringComparison.Ordinal) ||
                 themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                 themeName.Contains('\\') || themeName.Contains(':') ||
                 themeName.EndsWith('.') || themeName.EndsWith(' '))
@@ -136,7 +137,18 @@ namespace SimplCommerce.Module.Core.Services
             }
 
             var themeFolder = ResolveThemeDirectory(themesRoot, themeName);
-            var themeFolderWWWroot = ResolveThemeDirectory(Path.Combine(GlobalConfiguration.WebRootPath, "themes"), themeName);
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, themeName));
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid theme name.", nameof(themeName));
+            }
+            var themeFolderWWWroot = ResolveThemeDirectory(webThemesRoot, themeName);
+            if (themeFolderWWWroot.Exists && (themeFolderWWWroot.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("The theme destination must not be a symbolic link or junction.");
+            }
+
             var tempRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"));
             var extractPath = ResolveThemeDirectory(tempRoot, Guid.NewGuid().ToString("N")).FullName;
             Directory.CreateDirectory(extractPath);
@@ -156,6 +168,10 @@ namespace SimplCommerce.Module.Core.Services
             if (attributes != (FileAttributes)(-1) && (attributes & FileAttributes.ReparsePoint) != 0)
             {
                 throw new IOException("The theme destination cannot be a symbolic link or junction.");
+            }
+            if (themeFolderWWWroot.Exists && (themeFolderWWWroot.Attributes & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("The theme destination must not be a symbolic link or junction.");
             }
             var extractedThemes = ResolveThemeDirectory(extractPath, "Themes");
             var extractedWebRoot = ResolveThemeDirectory(extractPath, "wwwroot");
