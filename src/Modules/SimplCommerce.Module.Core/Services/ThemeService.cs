@@ -78,6 +78,7 @@ namespace SimplCommerce.Module.Core.Services
 
         public string PackTheme(string themeName)
         {
+            ValidateThemeName(themeName);
             var folderName = Path.GetFileName(themeName);
             if (string.IsNullOrWhiteSpace(folderName) || folderName != themeName || folderName == "." || folderName == ".."
                 || folderName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -102,8 +103,10 @@ namespace SimplCommerce.Module.Core.Services
 
             var tempFolderName = Guid.NewGuid().ToString();
             var tempDir = Directory.CreateDirectory(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", tempFolderName));
-            DirectoryCopy(themeFolder.FullName, Path.Combine(tempDir.FullName, "Themes", themeName), true);
-            DirectoryCopy(themeFolderWWWroot.FullName, Path.Combine(tempDir.FullName, "wwwroot", "themes", themeName), true);
+            var packageThemeRoot = Path.Combine(tempDir.FullName, "Themes");
+            var packageWebThemeRoot = Path.Combine(tempDir.FullName, "wwwroot", "themes");
+            DirectoryCopy(themeFolder.FullName, Path.Combine(packageThemeRoot, themeName), true, packageThemeRoot);
+            DirectoryCopy(themeFolderWWWroot.FullName, Path.Combine(packageWebThemeRoot, themeName), true, packageWebThemeRoot);
 
             var destinationArchiveFileName = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", $"{tempFolderName}.zip");
             ZipFile.CreateFromDirectory(tempDir.FullName, destinationArchiveFileName);
@@ -113,6 +116,7 @@ namespace SimplCommerce.Module.Core.Services
 
         public async Task Install(Stream stream, string themeName)
         {
+            ValidateThemeName(themeName);
             // Validate before the name is used for either staging or installation.
             if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
                 !string.Equals(themeName, Path.GetFileName(themeName), StringComparison.Ordinal) ||
@@ -139,10 +143,12 @@ namespace SimplCommerce.Module.Core.Services
                 throw new ArgumentException("Invalid theme name.", nameof(themeName));
             }
 
+            var themeRoot = themesRoot;
+            var webThemeRoot = Path.Combine(GlobalConfiguration.WebRootPath, "themes");
             var themeFolder = new DirectoryInfo(themePath);
-            var themeFolderWWWroot = new DirectoryInfo(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName));
-            DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), themeFolder.FullName, true);
-            DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), themeFolderWWWroot.FullName, true);
+            var themeFolderWWWroot = new DirectoryInfo(Path.Combine(webThemeRoot, themeName));
+            DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), themeFolder.FullName, true, themeRoot);
+            DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), themeFolderWWWroot.FullName, true, webThemeRoot);
 
             Directory.Delete(extractPath, true);
             File.Delete(zipFilePath);
@@ -184,7 +190,17 @@ namespace SimplCommerce.Module.Core.Services
             Directory.Delete(webThemePath, true);
         }
 
-        private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs)
+        private static void ValidateThemeName(string themeName)
+        {
+            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
+                Path.IsPathRooted(themeName) || Path.GetFileName(themeName) != themeName ||
+                themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+            {
+                throw new ArgumentException("A theme name must be a single directory name.", nameof(themeName));
+            }
+        }
+
+        private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs, string destinationRoot)
         {
             DirectoryInfo sourceDirectory = new DirectoryInfo(sourceDirName);
             if (!sourceDirectory.Exists)
@@ -192,15 +208,37 @@ namespace SimplCommerce.Module.Core.Services
                 throw new DirectoryNotFoundException("Source directory does not exist or could not be found: " + sourceDirName);
             }
 
-            if (!Directory.Exists(destDirName))
+            var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destinationRoot));
+            var destinationPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(destDirName));
+            if (!destinationPath.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {
-                Directory.CreateDirectory(destDirName);
+                throw new IOException("The theme destination is outside its designated directory.");
+            }
+
+            // GetFullPath does not resolve links; reject them in the destination tree.
+            for (var directory = new DirectoryInfo(destinationPath); directory != null; directory = directory.Parent)
+            {
+                var attributes = directory.Attributes;
+                if (attributes != (FileAttributes)(-1) && (attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    throw new IOException("The theme destination must not contain directory links.");
+                }
+
+                if (string.Equals(directory.FullName, root, StringComparison.Ordinal))
+                {
+                    break;
+                }
+            }
+
+            if (!Directory.Exists(destinationPath))
+            {
+                Directory.CreateDirectory(destinationPath);
             }
 
             FileInfo[] files = sourceDirectory.GetFiles();
             foreach (FileInfo file in files)
             {
-                string temppath = Path.Combine(destDirName, file.Name);
+                string temppath = Path.Combine(destinationPath, file.Name);
                 file.CopyTo(temppath, false);
             }
 
@@ -209,8 +247,8 @@ namespace SimplCommerce.Module.Core.Services
                 DirectoryInfo[] sourceSubDirectories = sourceDirectory.GetDirectories();
                 foreach (DirectoryInfo subdir in sourceSubDirectories)
                 {
-                    string temppath = Path.Combine(destDirName, subdir.Name);
-                    DirectoryCopy(subdir.FullName, temppath, copySubDirs);
+                    string temppath = Path.Combine(destinationPath, subdir.Name);
+                    DirectoryCopy(subdir.FullName, temppath, copySubDirs, destinationRoot);
                 }
             }
         }
