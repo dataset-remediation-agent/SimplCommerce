@@ -130,20 +130,29 @@ namespace SimplCommerce.Module.Core.Services
                 themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
                 !string.Equals(themeName, Path.GetFileName(themeName), StringComparison.Ordinal))
             {
-                return;
+                throw new ArgumentException("A theme name must be a single directory name.", nameof(themeName));
             }
 
             var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
             var themePath = Path.GetFullPath(Path.Combine(themesRoot, themeName));
+            var wwwrootThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var wwwrootThemePath = Path.GetFullPath(Path.Combine(wwwrootThemesRoot, themeName));
             if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
                 !string.Equals(Path.GetFileName(themePath), themeName, StringComparison.Ordinal) ||
-                (File.GetAttributes(themePath) & FileAttributes.ReparsePoint) != 0)
+                !wwwrootThemePath.StartsWith(wwwrootThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal) ||
+                !string.Equals(Path.GetFileName(wwwrootThemePath), themeName, StringComparison.Ordinal))
             {
-                return;
+                throw new ArgumentException("The theme directory must be inside its themes folder.", nameof(themeName));
+            }
+
+            if ((File.GetAttributes(themePath) & FileAttributes.ReparsePoint) != 0 ||
+                (File.GetAttributes(wwwrootThemePath) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new ArgumentException("The theme directory must not be a filesystem link.", nameof(themeName));
             }
 
             Directory.Delete(themePath, true);
-            Directory.Delete(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName), true);
+            Directory.Delete(wwwrootThemePath, true);
         }
 
         private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs)
