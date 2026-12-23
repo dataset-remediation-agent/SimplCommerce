@@ -149,7 +149,18 @@ namespace SimplCommerce.Module.Core.Services
             DirectoryCopy(Path.Combine(extractedThemeRoot, themeName), themeFolder.FullName, true, extractedThemeRoot, themesRoot);
             DirectoryCopy(Path.Combine(extractedWebThemeRoot, themeName), themeFolderWWWroot.FullName, true, extractedWebThemeRoot, webThemesRoot);
 
-            Directory.Delete(extractPath, true);
+            var tempRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps")));
+            var cleanupPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(extractPath));
+            if (!cleanupPath.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || !string.Equals(Path.GetDirectoryName(cleanupPath), tempRoot, StringComparison.Ordinal)
+                || !string.Equals(Path.GetFileName(cleanupPath), themeName, StringComparison.Ordinal)
+                || (File.GetAttributes(tempRoot) & FileAttributes.ReparsePoint) != 0
+                || (File.GetAttributes(cleanupPath) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("Invalid theme extraction directory.");
+            }
+
+            Directory.Delete(cleanupPath, true);
             File.Delete(zipFilePath);
         }
 
