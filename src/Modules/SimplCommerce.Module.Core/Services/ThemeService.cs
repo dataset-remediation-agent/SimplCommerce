@@ -78,13 +78,16 @@ namespace SimplCommerce.Module.Core.Services
 
         public string PackTheme(string themeName)
         {
+            ValidateThemeName(themeName);
             var themeFolder = new DirectoryInfo(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes", themeName));
             var themeFolderWWWroot = new DirectoryInfo(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName));
 
             var tempFolderName = Guid.NewGuid().ToString();
             var tempDir = Directory.CreateDirectory(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", tempFolderName));
-            DirectoryCopy(themeFolder.FullName, Path.Combine(tempDir.FullName, "Themes", themeName), true);
-            DirectoryCopy(themeFolderWWWroot.FullName, Path.Combine(tempDir.FullName, "wwwroot", "themes", themeName), true);
+            var themesRoot = Path.Combine(tempDir.FullName, "Themes");
+            var webThemesRoot = Path.Combine(tempDir.FullName, "wwwroot", "themes");
+            DirectoryCopy(themeFolder.FullName, Path.Combine(themesRoot, themeName), true, themesRoot);
+            DirectoryCopy(themeFolderWWWroot.FullName, Path.Combine(webThemesRoot, themeName), true, webThemesRoot);
 
             var destinationArchiveFileName = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", $"{tempFolderName}.zip");
             ZipFile.CreateFromDirectory(tempDir.FullName, destinationArchiveFileName);
@@ -94,6 +97,7 @@ namespace SimplCommerce.Module.Core.Services
 
         public async Task Install(Stream stream, string themeName)
         {
+            ValidateThemeName(themeName);
             var zipFilePath = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", $"{themeName}.zip");
             using (var output = new FileStream(zipFilePath, FileMode.Create))
             {
@@ -103,10 +107,10 @@ namespace SimplCommerce.Module.Core.Services
             var extractPath = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", themeName);
             ZipFile.ExtractToDirectory(zipFilePath, extractPath);
 
-            var themeFolder = new DirectoryInfo(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes", themeName));
-            var themeFolderWWWroot = new DirectoryInfo(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName));
-            DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), themeFolder.FullName, true);
-            DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), themeFolderWWWroot.FullName, true);
+            var themesRoot = Path.Combine(GlobalConfiguration.ContentRootPath, "Themes");
+            var webThemesRoot = Path.Combine(GlobalConfiguration.WebRootPath, "themes");
+            DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), Path.Combine(themesRoot, themeName), true, themesRoot);
+            DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), Path.Combine(webThemesRoot, themeName), true, webThemesRoot);
 
             Directory.Delete(extractPath, true);
             File.Delete(zipFilePath);
@@ -118,7 +122,19 @@ namespace SimplCommerce.Module.Core.Services
             Directory.Delete(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName), true);
         }
 
-        private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs)
+        private static void ValidateThemeName(string themeName)
+        {
+            if (string.IsNullOrWhiteSpace(themeName) || themeName == "." || themeName == ".." ||
+                Path.IsPathRooted(themeName) || Path.GetFileName(themeName) != themeName ||
+                themeName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                themeName.Contains('\\') || themeName.Contains(':') ||
+                themeName.EndsWith(".", StringComparison.Ordinal) || themeName.EndsWith(" ", StringComparison.Ordinal))
+            {
+                throw new IOException("Invalid theme directory name.");
+            }
+        }
+
+        private static void DirectoryCopy(string sourceDirName, string destDirName, bool copySubDirs, string destinationRoot)
         {
             DirectoryInfo sourceDirectory = new DirectoryInfo(sourceDirName);
             if (!sourceDirectory.Exists)
@@ -126,7 +142,30 @@ namespace SimplCommerce.Module.Core.Services
                 throw new DirectoryNotFoundException("Source directory does not exist or could not be found: " + sourceDirName);
             }
 
-            if (!Directory.Exists(destDirName))
+            var root = Path.GetFullPath(destinationRoot).TrimEnd(Path.DirectorySeparatorChar);
+            var fullDestination = Path.GetFullPath(destDirName);
+            if (!fullDestination.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new IOException("The copy destination is outside the theme directory.");
+            }
+
+            // GetFullPath normalizes the path but does not resolve directory links.
+            for (var directory = new DirectoryInfo(fullDestination); directory != null; directory = directory.Parent)
+            {
+                var attributes = directory.Attributes;
+                if (attributes != (FileAttributes)(-1) && (attributes & FileAttributes.ReparsePoint) != 0)
+                {
+                    throw new IOException("The theme copy destination cannot contain directory links.");
+                }
+
+                if (string.Equals(directory.FullName, root, StringComparison.Ordinal))
+                {
+                    break;
+                }
+            }
+
+            destDirName = fullDestination;
+            if (!Directory.Exists(fullDestination))
             {
                 Directory.CreateDirectory(destDirName);
             }
@@ -144,7 +183,7 @@ namespace SimplCommerce.Module.Core.Services
                 foreach (DirectoryInfo subdir in sourceSubDirectories)
                 {
                     string temppath = Path.Combine(destDirName, subdir.Name);
-                    DirectoryCopy(subdir.FullName, temppath, copySubDirs);
+                    DirectoryCopy(subdir.FullName, temppath, copySubDirs, destinationRoot);
                 }
             }
         }
