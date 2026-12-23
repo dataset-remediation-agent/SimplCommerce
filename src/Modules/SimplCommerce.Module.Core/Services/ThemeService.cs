@@ -117,6 +117,14 @@ namespace SimplCommerce.Module.Core.Services
         public async Task Install(Stream stream, string themeName)
         {
             ValidateThemeName(themeName);
+
+            var themesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Themes"));
+            var themePath = Path.GetFullPath(Path.Combine(themesRoot, themeName));
+            if (!themePath.StartsWith(themesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid theme destination.", nameof(themeName));
+            }
+
             var tempRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"));
             var zipFilePath = Path.GetFullPath(Path.Combine(tempRoot, $"{themeName}.zip"));
             if (!zipFilePath.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
@@ -131,10 +139,11 @@ namespace SimplCommerce.Module.Core.Services
             var extractPath = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", themeName);
             ZipFile.ExtractToDirectory(zipFilePath, extractPath);
 
-            var themesRoot = Path.Combine(GlobalConfiguration.ContentRootPath, "Themes");
-            var webThemesRoot = Path.Combine(GlobalConfiguration.WebRootPath, "themes");
-            DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), Path.Combine(themesRoot, themeName), true, themesRoot);
-            DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), Path.Combine(webThemesRoot, themeName), true, webThemesRoot);
+            var themeFolder = new DirectoryInfo(themePath);
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var themeFolderWWWroot = new DirectoryInfo(Path.GetFullPath(Path.Combine(webThemesRoot, themeName)));
+            DirectoryCopy(Path.Combine(extractPath, "Themes", themeName), themeFolder.FullName, true, themesRoot);
+            DirectoryCopy(Path.Combine(extractPath, "wwwroot", "themes", themeName), themeFolderWWWroot.FullName, true, webThemesRoot);
 
             Directory.Delete(extractPath, true);
             File.Delete(zipFilePath);
