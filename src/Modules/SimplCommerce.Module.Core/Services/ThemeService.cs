@@ -117,7 +117,12 @@ namespace SimplCommerce.Module.Core.Services
         public async Task Install(Stream stream, string themeName)
         {
             ValidateThemeName(themeName);
-            var zipFilePath = Path.Combine(GlobalConfiguration.ContentRootPath, "Temps", $"{themeName}.zip");
+            var tempRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps"));
+            var zipFilePath = Path.GetFullPath(Path.Combine(tempRoot, $"{themeName}.zip"));
+            if (!zipFilePath.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Invalid theme archive path.", nameof(themeName));
+            }
             using (var output = new FileStream(zipFilePath, FileMode.Create))
             {
                 await stream.CopyToAsync(output);
