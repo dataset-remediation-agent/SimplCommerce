@@ -158,13 +158,26 @@ namespace SimplCommerce.Module.Core.Services
                 throw new IOException("Theme directory must be inside the Themes folder.");
             }
 
+            var webThemesRoot = Path.GetFullPath(Path.Combine(GlobalConfiguration.WebRootPath, "themes"));
+            var webThemePath = Path.GetFullPath(Path.Combine(webThemesRoot, directoryName));
+            if (!webThemePath.StartsWith(webThemesRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+            {
+                throw new IOException("Theme asset directory must be inside the themes folder.");
+            }
+
+
             if ((File.GetAttributes(themePath) & FileAttributes.ReparsePoint) != 0)
             {
                 throw new IOException("Cannot delete a linked theme directory.");
             }
 
+            if ((File.GetAttributes(webThemePath) & FileAttributes.ReparsePoint) != 0)
+            {
+                throw new IOException("Cannot delete a linked theme asset directory.");
+            }
+
             Directory.Delete(themePath, true);
-            Directory.Delete(Path.Combine(GlobalConfiguration.WebRootPath, "themes", themeName), true);
+            Directory.Delete(webThemePath, true);
         }
 
         private static void ValidateThemeName(string themeName)
