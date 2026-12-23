@@ -159,12 +159,12 @@ namespace SimplCommerce.Module.Core.Services
             DirectoryCopy(Path.Combine(extractedThemeRoot, themeName), themeFolder.FullName, true, extractedThemeRoot, themesRoot);
             DirectoryCopy(Path.Combine(extractedWebThemeRoot, themeName), themeFolderWWWroot.FullName, true, extractedWebThemeRoot, webThemesRoot);
 
-            var tempRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps")));
+            var cleanupTempRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Path.Combine(GlobalConfiguration.ContentRootPath, "Temps")));
             var cleanupPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(extractPath));
-            if (!cleanupPath.StartsWith(tempRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
-                || !string.Equals(Path.GetDirectoryName(cleanupPath), tempRoot, StringComparison.Ordinal)
+            if (!cleanupPath.StartsWith(cleanupTempRoot + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+                || !string.Equals(Path.GetDirectoryName(cleanupPath), cleanupTempRoot, StringComparison.Ordinal)
                 || !string.Equals(Path.GetFileName(cleanupPath), themeName, StringComparison.Ordinal)
-                || (File.GetAttributes(tempRoot) & FileAttributes.ReparsePoint) != 0
+                || (File.GetAttributes(cleanupTempRoot) & FileAttributes.ReparsePoint) != 0
                 || (File.GetAttributes(cleanupPath) & FileAttributes.ReparsePoint) != 0)
             {
                 throw new IOException("Invalid theme extraction directory.");
